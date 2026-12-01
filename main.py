@@ -1,6 +1,6 @@
 import asyncio
 from dotenv import load_dotenv
-from consumer.paymente_consumer import PaymentConsumer
+from consumer.payment_consumer import PaymentConsumer
 
 load_dotenv()
 

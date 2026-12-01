@@ -17,24 +17,29 @@ class PaymentConsumer:
             httpx.AsyncClient(base_url=self.payment_service_url)
         )
 
-    async def process_message(self, message: aio_pika.IncomingMessage):
-        async with message.process():
-            try:
-                body = json.loads(message.body)
-                payment_request = PaymentRequest(**body)
-                result = await self.client.process(
-                    total_amount=payment_request.total_amount,
-                    payment_method=payment_request.payment_method,
-                    customer_email=payment_request.customer_email,
-                )
-                if result["Error"]:
-                    print(f"payment failed: {result['error']}")
+    async def process_message(self, message: aio_pika.IncomingMessage):       
+        try:
+            body = json.loads(message.body)
+            print(f"Received message: {body}")
+            payment_request = PaymentRequest(**body)
+            print(f"Processing payment request: {body}")
+            # raise NotImplementedError("Payment processing is not implemented yet.")
+            result = await self.client.process(
+                total_amount=payment_request.total_amount,
+                payment_method=payment_request.payment_method,
+                customer_email=payment_request.customer_email,
+            )
+            if result["Error"]:
+                print(f"payment failed: {result['error']}")
+                await message.nack(requeue=False)   #controle sobre as msgs 
 
-                else:
-                    print(f"Pyament succeede, trasaction ID: {result['transaction_id']}")
+            else:
+                print(f"Pyament succeede, trasaction ID: {result['transaction_id']}")
+                await message.ack()
 
-            except Exception as e:
-                print(f"Error processing message: {str(e)}")   
+        except Exception as e:
+            print(f"Error processing message: {str(e)}")
+            await message.nack(requeue=False)   #controle sobre as msgs 
 
 
     async def start(self):
