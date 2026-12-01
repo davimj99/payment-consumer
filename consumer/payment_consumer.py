@@ -29,7 +29,7 @@ class PaymentConsumer:
                 payment_method=payment_request.payment_method,
                 customer_email=payment_request.customer_email,
             )
-            if result["Error"]:
+            if result["error"]:
                 print(f"payment failed: {result['error']}")
                 await message.nack(requeue=False)   #controle sobre as msgs 
 
