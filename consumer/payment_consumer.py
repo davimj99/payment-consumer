@@ -5,6 +5,7 @@ import httpx
 import json
 from consumer.model import PaymentRequest
 from consumer.payment_client import PaymentClient
+from consumer.checkout_client import CheckoutClient
 
 MAX_RETRIES = 10
 
@@ -12,12 +13,16 @@ class PaymentConsumer:
     def __init__(self):
         self.rabbitmq_url =os.getenv("RABBITMQ_URL")
         self.payment_service_url = os.getenv("PAYMENT_SERVICE_URL")
+        self.checkout_url = os.getenv("CHECKOUT_SERVICE_URL")
         self.exchange_name = "checkout.exchange"
         self.dl_exchange_name = "checkout.exchange.dl"
         self.queue_name = "payment.request"
         self.dl_queue_name = "payment.request.dl"
-        self.client = PaymentClient(
+        self.payment_client = PaymentClient(
             httpx.AsyncClient(base_url=self.payment_service_url)
+        )
+        self.checkout_client = CheckoutClient(
+            httpx.AsyncClient(base_url=self.checkout_url)
         )
 
     def _get_retry_count(self, message: aio_pika.IncomingMessage) -> int:
@@ -26,7 +31,7 @@ class PaymentConsumer:
             return 0
         return message.headers.get("x-retry-count", 0)
 
-    async def _repulish_with_retry(
+    async def _republish_with_retry(
             self, message: aio_pika.IncomingMessage, retry_count: int
     ):
         """republish the message with incremented retry count."""
@@ -49,7 +54,7 @@ class PaymentConsumer:
             print(f"Received message retry {retry_count}: {body}")
             payment_request = PaymentRequest(**body)
             # raise NotImplementedError("Payment processing is not implemented yet.")
-            result = await self.client.process(
+            result = await self.payment_client.process(
                 total_amount=payment_request.total_amount,
                 payment_method=payment_request.payment_method,
                 customer_email=payment_request.customer_email,
@@ -66,6 +71,13 @@ class PaymentConsumer:
             else:
                 print(f"Pyament succeede, trasaction ID: {result['transaction_id']}")
                 await message.ack()
+                result = await self.checkout_client.payment_processed(
+                    checkout_id=payment_request.checkout_id,
+                    payment_id=result["transaction_id"],
+                )
+                if result["error"]:
+                    print(f"Checkout service error: {result['error']}")
+                
 
         except Exception as e:
             print(f"Error processing message: {str(e)}")
